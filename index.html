@@ -128,7 +128,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #char label{display:flex;flex-direction:column;gap:3px;text-align:left;font:800 11px var(--body);color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
 #cprev{width:180px;height:146px;border-radius:16px;background:#10172b;border:2px solid #ffffff22}
 .fg{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(100%,400px)}
-#tabs{display:flex;gap:6px;overflow-x:auto;width:min(100%,400px);padding-bottom:4px}
+.scr>*{flex-shrink:0}
+#tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:min(100%,400px)}
 .tab{flex:none;border:0;border-radius:12px;padding:8px 13px;font:800 13px var(--body);background:var(--panel2);color:var(--mute)}
 .tab.on{background:var(--amber);color:#2b1c00}
 #inv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(100%,400px)}
