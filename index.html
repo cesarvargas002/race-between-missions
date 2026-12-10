@@ -35,7 +35,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 86px);transform:translateX(-50%);background:var(--panel2);border:1px solid #ffffff33;padding:8px 14px;border-radius:20px;font:800 14px var(--body);opacity:0;transition:opacity .25s;white-space:nowrap}
 #toast.on{opacity:1}
 #cd{position:absolute;left:0;right:0;top:34%;text-align:center;font:800 clamp(80px,26vw,150px)/1 var(--disp);color:var(--amber);text-shadow:0 6px 0 #000a;display:none}
-#cd.sm{font:800 22px var(--disp);top:40%;color:var(--ink)}
+#cd.sm{font:800 22px var(--disp);top:40%;color:var(--ink);padding:0 20px}
+#cdgo{position:absolute;left:50%;top:calc(40% + 90px);transform:translateX(-50%);pointer-events:auto;display:none;white-space:nowrap}
 #joy{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:3px solid #ffffff44;background:#ffffff12;display:none;pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:#ffffffaa}
 </style>
@@ -45,6 +46,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div id="hr"><small>Cupos</small><span id="cup">0/12</span></div>
   <div id="toast"></div>
   <div id="cd"></div>
+  <button class="btn ghost" id="cdgo" type="button">Empezar sin esperar</button>
   <button id="jump" type="button" aria-label="Saltar">Saltar</button>
 </div>
 <div id="joy"><div id="knob"></div></div>
@@ -800,7 +802,8 @@ function enterReady(n) {
   G.phase = 'ready'; R.readyAt = performance.now(); setPres({ m: 'play', r: n, rr: n, s: 'c', cs: 0, h: Object.assign({}, P.hist), x: Math.round(P.x), y: Math.round(P.y), rt: 0 });
   const cd = $('cd'); cd.className = 'sm'; cd.style.display = 'block'; cd.textContent = T.mode === 'multi' ? 'Esperando a los demás…' : ''; if (T.mode !== 'multi') startCount();
 }
-function startCount(late) { G.phase = 'count'; G.cd = 3.2 - (late || 0); const cd = $('cd'); cd.className = ''; cd.style.display = 'block'; }
+$('cdgo').addEventListener('click', () => { if (R && G.phase === 'ready') R.force = 1; });
+function startCount(late) { $('cdgo').style.display = 'none'; G.phase = 'count'; G.cd = 3.2 - (late || 0); const cd = $('cd'); cd.className = ''; cd.style.display = 'block'; }
 /* Inicio sincronizado: el primero (por id de sala) entre los que ya están listos da la largada (cs = ronda)
    y todos arrancan la cuenta al verla. Quien llega tarde entra con el reloj de carrera del que dio la largada. */
 function myPeerId() { return T.ents.me && T.ents.me.peer || ''; }
@@ -819,10 +822,13 @@ function checkReady() {
     startCount(pr.s === 'c' ? 0.15 : 0); return;
   }
   if (R.cs) return;
-  const ready = hs.filter(id => { const pr = remotePres(id); return pr && Number.isFinite(pr.rr) && pr.rr >= R.n; });
-  const all = hs.every(id => { const pr = remotePres(id); return !pr || (Number.isFinite(pr.rr) && pr.rr >= R.n); });
+  const isR = id => { const pr = remotePres(id); return pr && Number.isFinite(pr.rr) && pr.rr >= R.n; };
+  const ready = hs.filter(isR), miss = hs.filter(id => remotePres(id) && !isR(id));
   const lead = ready.every(id => myPeerId() < T.ents[id].peer);
-  if ((lead && (all || waited > 15000)) || waited > 25000) { R.cs = 1; setPres({ cs: R.n }); setTimeout(() => { if (G.phase === 'ready') startCount(); }, 150); R.readyAt = Infinity; }
+  const txt = miss.length ? 'Esperando que toquen "Siguiente": ' + miss.map(id => T.ents[id].name).join(', ') : 'Esperando a los demás…';
+  if ($('cd').textContent !== txt) $('cd').textContent = txt;
+  $('cdgo').style.display = miss.length && waited > 30000 ? 'block' : 'none';
+  if ((lead && !miss.length) || R.force) { $('cdgo').style.display = 'none'; R.cs = 1; setPres({ cs: R.n }); setTimeout(() => { if (G.phase === 'ready') startCount(); }, 150); R.readyAt = Infinity; }
 }
 function syncClock(dt) {
   if (T.mode !== 'multi' || G.phase !== 'race') return;
