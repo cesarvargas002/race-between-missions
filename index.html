@@ -127,6 +127,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <button class="btn" id="bsolo" type="button">Jugar solo</button>
     <button class="btn" id="bmulti" type="button" style="background:var(--cyan);color:#032a30">Jugar con amigos</button>
     <button class="btn ghost" id="bchar" type="button">Mi personaje</button>
+    <button class="btn ghost" id="bfr" type="button">Amigos</button>
   </div>
   <div class="seg" id="mode" role="radiogroup" aria-label="Modo de juego"><button type="button" role="radio" data-m="elim">Eliminación</button><button type="button" role="radio" data-m="pts">Por puntos</button></div>
   <div class="seg" id="stg" role="radiogroup" aria-label="Etapas"><button type="button" role="radio" data-s="3">3 etapas</button><button type="button" role="radio" data-s="5">5 etapas</button><button type="button" role="radio" data-s="7">7 etapas</button></div>
@@ -190,12 +191,39 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <div class="code" id="mpc">----</div>
     <p>Tus amigos abren este mismo juego, tocan Jugar con amigos y escriben el código.</p>
     <div id="mplist"></div>
+    <div id="mpfr"></div>
     <button class="btn" id="mpstart" type="button">Empezar</button>
     <p id="mpwait"></p>
   </div>
   <p id="mpnote"></p>
   <button class="btn ghost" id="mpback" type="button">Volver</button>
 </div>
+
+<!-- Amigos -->
+<style>
+#fid{font-size:40px}
+#fadd{background:var(--panel2);border:2px solid #ffffff22;border-radius:12px;color:var(--ink);font:800 22px var(--disp);letter-spacing:.16em;text-align:center;padding:10px;width:100%;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+#frlist,#mpfr{display:flex;flex-direction:column;gap:8px;width:min(100%,380px)}
+.frw{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:14px;padding:8px 10px;text-align:left}
+.frw .dot{width:12px;height:12px;border-radius:50%;background:#5b6480;flex:none}.frw .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+.frt{flex:1;min-width:0;display:flex;flex-direction:column}.frt b{font:800 15px var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frt small{font:700 12px var(--body);color:var(--mute)}
+.btn.sm{padding:8px 12px;font-size:14px;border-radius:12px}.btn:disabled{opacity:.55}
+#invt{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 12px);z-index:40;background:var(--panel2);border:2px solid var(--cyan);border-radius:18px;padding:12px 14px;display:none;flex-direction:column;gap:10px;align-items:center;width:min(92vw,340px);box-shadow:0 10px 30px #000a}
+#invt.on{display:flex}#invt b{font:800 17px var(--disp);text-align:center}#invt div{display:flex;gap:8px}
+</style>
+<div class="ov scr" id="fr">
+  <h2>Amigos</h2>
+  <div class="pill">Tu código de amigo<div class="code" id="fid">------</div></div>
+  <div class="stack">
+    <button class="btn ghost" id="fcopy" type="button">Copiar mi código</button>
+    <input type="text" id="fadd" maxlength="6" placeholder="CÓDIGO" autocomplete="off" aria-label="Código de amigo">
+    <button class="btn" id="faddb" type="button">Agregar amigo</button>
+  </div>
+  <p id="frnote"></p>
+  <div id="frlist"></div>
+  <button class="btn ghost" id="frback" type="button">Volver</button>
+</div>
+<div id="invt" role="dialog" aria-live="polite"><b id="invtx"></b><div><button class="btn" id="invyes" type="button">Unirme</button><button class="btn ghost" id="invno" type="button">Ahora no</button></div></div>
 
 <!-- Resultado -->
 <style>
@@ -230,7 +258,7 @@ const shuffle = (a, r) => { r = r || Math.random; a = a.slice(); for (let i = a.
 const randn = r => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / 0.7; };
 const show = id => $(id).classList.add('show');
 const hide = id => $(id).classList.remove('show');
-const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
+const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg', 'fr'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
 
 /* ---------- Audio (Web Audio, todo sintetizado) ---------- */
 const AU = (() => {
@@ -1557,7 +1585,7 @@ function toMenu() {
   G.phase = 'menu'; hideAll(); $('hud').classList.remove('on'); show('menu'); stopJoy(); closeMg(); AU.music('menu');
   if (RM) { RM.leave().catch(() => {}); RM = null; }
   $('mname').textContent = ME ? ME.n + (ME.q ? ' · “' + ME.q + '”' : '') : 'Crea tu personaje para empezar.';
-  $('bmulti').disabled = !roomApi; $('mnote').textContent = roomApi ? '' : 'No se pudo conectar al servidor de salas. Revisa tu internet y recarga.';
+  $('bmulti').disabled = !roomApi; $('bfr').disabled = !roomApi; $('mnote').textContent = roomApi ? '' : 'No se pudo conectar al servidor de salas. Revisa tu internet y recarga.';
 }
 function startSolo() {
   if (!ME) { openCreator(startSolo); return; }
@@ -1620,6 +1648,90 @@ function startMulti(go) {
   newTournament(humans, go.seed | 0, 'multi', go.dif, go.kind, go.stg); showWheel(1);
 }
 
+/* ---------- Amigos ---------- */
+// Código de amigo por dispositivo, lista en localStorage, sala global 'rbm-online' para ver quién está conectado e invitar.
+const FA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let FID = ''; try { FID = localStorage.getItem('rbm_fid') || ''; } catch (_) {}
+if (!/^[A-Z0-9]{6}$/.test(FID)) { FID = ''; for (let i = 0; i < 6; i++) FID += FA[Math.floor(Math.random() * FA.length)]; try { localStorage.setItem('rbm_fid', FID); } catch (_) {} }
+let FR = []; try { FR = JSON.parse(localStorage.getItem('rbm_friends') || '[]').filter(f => f && typeof f.c === 'string' && /^[A-Z0-9]{6}$/.test(f.c)).map(f => ({ c: f.c, n: String(f.n || '').slice(0, 14) })).slice(0, 50); } catch (_) { FR = []; }
+const saveFr = () => { try { localStorage.setItem('rbm_friends', JSON.stringify(FR)); } catch (_) {} };
+const STN = { menu: 'En el menú', sala: 'En una sala', juega: 'Jugando' };
+let ON = null, myInv = [], seenInv = {}, onSig = '', frT = 0, frSig = '', mpfSig = '', invK = null, invRoom = '', invFid = '', invNm = '';
+async function friendsInit() { if (ON || !roomApi) return; try { ON = await roomApi.join('rbm-online'); } catch (_) { ON = null; } onSync(true); frSig = mpfSig = ''; if (G.phase === 'fr') paintFr(); }
+function onStatus() { const ph = G.phase; return ph === 'menu' || ph === 'char' || ph === 'fr' ? 'menu' : ph === 'mp' ? 'sala' : 'juega'; }
+function onSync(force) {
+  if (!ON) return;
+  const now = Date.now(); myInv = myInv.filter(i => now - i.t < 120000);
+  const p = { fid: FID, nm: ME ? ME.n : 'Jugador', st: onStatus(), room: RM && G.phase === 'mp' ? mpCode : '', inv: myInv };
+  const sig = JSON.stringify(p); if (sig !== onSig || force) { onSig = sig; ON.presence(p).catch(() => {}); }
+}
+function onlineMap() { const m = {}; if (!ON) return m; ON.peers().forEach(p => { const pr = p.presence; if (!(p.isMe && p.sameTab) && pr && typeof pr.fid === 'string' && pr.fid !== FID) m[pr.fid] = pr; }); return m; }
+const frName = (f, pr) => (pr && typeof pr.nm === 'string' ? pr.nm.slice(0, 14) : '') || f.n || 'Amigo ' + f.c;
+function friendsTick(dt) {
+  if (!ON || (frT -= dt) > 0) return; frT = 1; onSync(false);
+  const m = onlineMap(); let ch = false;
+  FR.forEach(f => { const pr = m[f.c]; if (pr && typeof pr.nm === 'string' && pr.nm.slice(0, 14) !== f.n) { f.n = pr.nm.slice(0, 14); ch = true; } }); if (ch) saveFr();
+  if (G.phase === 'fr') paintFr(); if (G.phase === 'mp') paintMpFr();
+  if (invK || mg || ['race', 'count', 'ready', 'wheel'].includes(G.phase)) return;
+  for (const fid in m) { const pr = m[fid]; if (!Array.isArray(pr.inv)) continue;
+    for (const iv of pr.inv) {
+      if (!iv || iv.to !== FID || typeof iv.room !== 'string' || !/^[A-Z0-9]{4}$/.test(iv.room)) continue;
+      const k = fid + ':' + iv.t; if (seenInv[k]) continue; if (RM && mpCode === iv.room) { seenInv[k] = 1; continue; }
+      invK = k; invRoom = iv.room; invFid = fid; invNm = typeof pr.nm === 'string' ? pr.nm.slice(0, 14) : ''; $('invtx').textContent = (typeof pr.nm === 'string' ? pr.nm.slice(0, 14) : 'Un amigo') + ' te invita a jugar'; $('invt').classList.add('on'); AU.sfx('ding'); return;
+    } }
+}
+function closeInvite() { if (invK) seenInv[invK] = 1; invK = null; $('invt').classList.remove('on'); }
+$('invno').addEventListener('click', closeInvite);
+$('invyes').addEventListener('click', () => { const code = invRoom; if (invFid && !FR.some(f => f.c === invFid) && FR.length < 50) { FR.push({ c: invFid, n: invNm }); saveFr(); } closeInvite(); joinInvite(code); });
+async function joinInvite(code) {
+  if (!ME) { openCreator(() => joinInvite(code)); return; }
+  if (RM) { RM.leave().catch(() => {}); RM = null; }
+  openMp(); await mpEnter(code, false);
+}
+async function inviteFriend(fid) {
+  if (!ON) return; const f = FR.find(x => x.c === fid), nm = f ? frName(f, onlineMap()[fid]) : '';
+  if (!(RM && G.phase === 'mp')) { if (!ME) { openCreator(() => inviteFriend(fid)); return; } openMp(); await mpEnter(newCode(), true); if (!RM) return; }
+  myInv = myInv.filter(i => i.to !== fid); myInv.push({ to: fid, room: mpCode, t: Date.now() }); if (myInv.length > 8) myInv.shift(); onSync(true);
+  $('mpnote').textContent = 'Invitación enviada a ' + nm + '.'; mpfSig = ''; paintMpFr();
+}
+function friendRow(f, pr, withDel) {
+  const d = document.createElement('div'); d.className = 'frw';
+  const dot = document.createElement('span'); dot.className = 'dot' + (pr ? ' on' : ''); d.appendChild(dot);
+  const tx = document.createElement('div'); tx.className = 'frt'; const b = document.createElement('b'); b.textContent = frName(f, pr); const sm = document.createElement('small'); sm.textContent = pr ? (STN[pr.st] || 'Conectado') : 'Desconectado · ' + f.c; tx.appendChild(b); tx.appendChild(sm); d.appendChild(tx);
+  if (pr) { const sent = myInv.some(i => i.to === f.c && RM && i.room === mpCode); const bi = document.createElement('button'); bi.type = 'button'; bi.className = 'btn sm'; bi.textContent = sent ? 'Invitado ✓' : 'Invitar'; bi.disabled = sent || pr.st === 'juega'; if (pr.st === 'juega') bi.textContent = 'Jugando'; bi.addEventListener('click', () => inviteFriend(f.c)); d.appendChild(bi); }
+  if (withDel) { const bx = document.createElement('button'); bx.type = 'button'; bx.className = 'btn ghost sm'; bx.textContent = '✕'; bx.setAttribute('aria-label', 'Quitar amigo'); bx.addEventListener('click', () => { FR = FR.filter(x => x.c !== f.c); saveFr(); frSig = ''; paintFr(); }); d.appendChild(bx); }
+  return d;
+}
+function sortedFr(m) { return FR.slice().sort((a, b) => (!!m[b.c] - !!m[a.c]) || frName(a, m[a.c]).localeCompare(frName(b, m[b.c]))); }
+function paintFr() {
+  $('fid').textContent = FID; const m = onlineMap(), L = sortedFr(m);
+  const sig = (ON ? 1 : 0) + JSON.stringify(L.map(f => [f.c, frName(f, m[f.c]), m[f.c] ? m[f.c].st : 0])) + myInv.length; if (sig === frSig) return; frSig = sig;
+  const box = $('frlist'); box.innerHTML = '';
+  if (!ON) { box.textContent = roomApi ? 'Conectando…' : 'Amigos no está disponible sin conexión.'; return; }
+  if (!L.length) { const p = document.createElement('p'); p.textContent = 'Aún no tienes amigos. Pásale tu código a un amigo y escribe el suyo arriba.'; box.appendChild(p); return; }
+  L.forEach(f => box.appendChild(friendRow(f, m[f.c], true)));
+}
+function paintMpFr() {
+  const box = $('mpfr'); if (!box) return; const m = onlineMap(), L = sortedFr(m).filter(f => m[f.c] && m[f.c].room !== mpCode);
+  const sig = JSON.stringify(L.map(f => [f.c, frName(f, m[f.c]), m[f.c].st])) + JSON.stringify(myInv) + (ON ? 1 : 0); if (sig === mpfSig) return; mpfSig = sig;
+  box.innerHTML = ''; if (!ON || !RM) return;
+  const h = document.createElement('p'); h.textContent = L.length ? 'Amigos conectados' : (FR.length ? 'Ninguno de tus amigos está conectado ahora.' : 'Agrega amigos en el menú (Amigos) para invitarlos desde aquí.'); box.appendChild(h);
+  L.forEach(f => box.appendChild(friendRow(f, m[f.c], false)));
+}
+function openFr() { hideAll(); show('fr'); G.phase = 'fr'; $('frnote').textContent = ''; frSig = ''; paintFr(); friendsInit(); }
+$('bfr').addEventListener('click', openFr);
+$('frback').addEventListener('click', () => toMenu());
+$('faddb').addEventListener('click', () => {
+  const c = $('fadd').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), n = $('frnote');
+  if (c.length !== 6) { n.textContent = 'El código de amigo tiene 6 letras o números.'; return; }
+  if (c === FID) { n.textContent = 'Ese es tu propio código.'; return; }
+  if (FR.some(f => f.c === c)) { n.textContent = 'Ya está en tu lista.'; return; }
+  if (FR.length >= 50) { n.textContent = 'Tu lista está llena.'; return; }
+  const pr = onlineMap()[c]; FR.push({ c, n: pr && typeof pr.nm === 'string' ? pr.nm.slice(0, 14) : '' }); saveFr(); $('fadd').value = '';
+  n.textContent = pr ? '¡Agregado! Está conectado ahora.' : 'Agregado. Verás su nombre cuando se conecte.'; frSig = ''; paintFr();
+});
+$('fcopy').addEventListener('click', async () => { const n = $('frnote'); try { await navigator.clipboard.writeText(FID); n.textContent = 'Código copiado.'; } catch (_) { n.textContent = 'Tu código es ' + FID + '. Escríbelo a tu amigo.'; } });
+
 /* ---------- Bucle principal ---------- */
 let lastTs = 0, lobbyT = 0, watchT = 0;
 function frame(ts) {
@@ -1631,7 +1743,7 @@ function frame(ts) {
   if (R && ph === 'watch') { const w = watchItem(); if (w) cam.y += (w.y - cam.y) * Math.min(1, dt * 6); if ((watchT -= dt) <= 0) { watchT = 0.3; paintWatch(); } }
   if (R && (ph === 'count' || ph === 'race' || ph === 'result' || ph === 'ready' || ph === 'watch')) { buildItems(); if (ph === 'race' || ph === 'result' || ph === 'watch') checkResolution(); if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready') updateHud(); }
   if (G.phase === 'race' && mg) stepMg(dt);
-  netTick(dt);
+  netTick(dt); friendsTick(dt);
   if ((ph === 'mp') && (lobbyT -= dt) <= 0) { lobbyT = 0.4; lobbyTick(false); }
   if (ph === 'char') drawPreview('cprev', draft, ts / 1000, 3.4, 118);
   if (ph === 'menu' && ME) drawPreview('mprev', ME, ts / 1000, 2.5, 80);
@@ -1691,7 +1803,7 @@ function makeRoomApi() {
     }
   };
 }
-roomApi = makeRoomApi(); if (G.phase === 'menu') toMenu();
+roomApi = makeRoomApi(); if (G.phase === 'menu') toMenu(); friendsInit();
 requestAnimationFrame(frame);
 window.__dbg = { V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
 })();
