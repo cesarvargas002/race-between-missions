@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Race Between Missions</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Race Missions">
 <meta name="description" content="Juego móvil de carreras eliminatorias en 3D para 24 corredores, visto en tercera persona desde detrás de tu personaje. Armas tu personaje con piezas de un inventario o eliges uno completo, una ruleta elige entre 6 mapas (volcán, glaciar, fábrica, jungla, desierto, estación espacial) y corres esquivando obstáculos y haciendo misiones cortas. Pasan 12, luego 6 y gana el primero. Tiene modo eliminación y modo por puntos en varias etapas, saltos, tres niveles de dificultad y se juega solo contra bots o con amigos en una sala.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -128,6 +136,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <button class="btn" id="bmulti" type="button" style="background:var(--cyan);color:#032a30">Jugar con amigos</button>
     <button class="btn ghost" id="bchar" type="button">Mi personaje</button>
     <button class="btn ghost" id="bfr" type="button">Amigos</button>
+    <button class="btn ghost" id="binst" type="button" style="display:none">📲 Instalar en el celular</button>
   </div>
   <div class="seg" id="mode" role="radiogroup" aria-label="Modo de juego"><button type="button" role="radio" data-m="elim">Eliminación</button><button type="button" role="radio" data-m="pts">Por puntos</button></div>
   <div class="seg" id="stg" role="radiogroup" aria-label="Etapas"><button type="button" role="radio" data-s="3">3 etapas</button><button type="button" role="radio" data-s="5">5 etapas</button><button type="button" role="radio" data-s="7">7 etapas</button></div>
@@ -225,6 +234,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </div>
 <div id="invt" role="dialog" aria-live="polite"><b id="invtx"></b><div><button class="btn" id="invyes" type="button">Unirme</button><button class="btn ghost" id="invno" type="button">Ahora no</button></div></div>
 
+<div class="ov scr" id="insth"><h2>Instalar el juego</h2><p id="instp"></p><button class="btn" id="instok" type="button">Entendido</button></div>
 <!-- Resultado -->
 <style>
 #end h1{margin:0;font:800 clamp(38px,12vw,64px)/1 var(--disp)}
@@ -258,7 +268,7 @@ const shuffle = (a, r) => { r = r || Math.random; a = a.slice(); for (let i = a.
 const randn = r => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / 0.7; };
 const show = id => $(id).classList.add('show');
 const hide = id => $(id).classList.remove('show');
-const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg', 'fr'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
+const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg', 'fr', 'insth'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
 
 /* ---------- Audio (Web Audio, todo sintetizado) ---------- */
 const AU = (() => {
@@ -1803,6 +1813,19 @@ function makeRoomApi() {
     }
   };
 }
+/* ---------- Instalar (PWA) ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+let instEv = null; const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (!standalone && isIOS) $('binst').style.display = '';
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!standalone) $('binst').style.display = ''; });
+addEventListener('appinstalled', () => { instEv = null; $('binst').style.display = 'none'; });
+$('binst').addEventListener('click', async () => {
+  if (instEv) { instEv.prompt(); try { await instEv.userChoice; } catch (_) {} instEv = null; $('binst').style.display = 'none'; return; }
+  $('instp').innerHTML = isIOS ? 'En Safari toca el botón <b>Compartir</b> (el cuadrado con la flecha) y luego <b>Agregar a inicio</b>.' : 'Abre el menú del navegador (⋮) y toca <b>Instalar app</b> o <b>Agregar a la pantalla de inicio</b>.';
+  hideAll(); show('insth'); G.phase = 'insth';
+});
+$('instok').addEventListener('click', () => toMenu());
 roomApi = makeRoomApi(); if (G.phase === 'menu') toMenu(); friendsInit();
 requestAnimationFrame(frame);
 window.__dbg = { V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
