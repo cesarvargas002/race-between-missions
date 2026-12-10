@@ -48,6 +48,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <button id="jump" type="button" aria-label="Saltar">Saltar</button>
 </div>
 <div id="joy"><div id="knob"></div></div>
+<style>
+#watch{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);display:none;flex-direction:column;align-items:center;gap:8px;z-index:20;pointer-events:none}
+#watch.on{display:flex}
+#watch .wb{display:flex;align-items:center;gap:8px;pointer-events:auto}
+#watch .wn{background:#0b1020cc;border:2px solid #ffffff33;border-radius:16px;padding:4px 14px;min-width:150px;text-align:center;font:800 16px var(--disp);line-height:1.15}
+#watch .wn small{display:block;font:800 11px var(--body);color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
+#watch .wa{width:46px;height:46px;border-radius:50%;border:2px solid #ffffff33;background:#151b30dd;color:var(--ink);font:800 20px var(--body)}
+#wres{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);pointer-events:auto}
+#wres.rdy{background:var(--green,#4cd47c);color:#062b12}
+</style>
+<div id="watch"><div class="wb"><button class="wa" id="wprev" type="button" aria-label="Anterior">◀</button><div class="wn"><small id="wsub">Viendo a</small><span id="wname"></span></div><button class="wa" id="wnext" type="button" aria-label="Siguiente">▶</button></div><button class="btn" id="wres" type="button">Ver resultados</button></div>
 <style>#snd{position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:30;width:44px;height:44px;border-radius:50%;border:2px solid #ffffff33;background:#151b30cc;font-size:20px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}</style>
 <button id="snd" type="button" aria-label="Sonido">🔊</button>
 
@@ -200,7 +211,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <h1 id="endt"></h1>
   <p id="endp"></p>
   <ol id="endl"></ol>
-  <div class="stack"><button class="btn" id="endb" type="button">Continuar</button><button class="btn ghost" id="endb2" type="button" style="display:none">Volver al menú</button></div>
+  <div class="stack"><button class="btn" id="endb" type="button">Continuar</button><button class="btn ghost" id="endw" type="button" style="display:none">👀 Ver cómo van los demás</button><button class="btn ghost" id="endb2" type="button" style="display:none">Volver al menú</button></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -217,7 +228,7 @@ const shuffle = (a, r) => { r = r || Math.random; a = a.slice(); for (let i = a.
 const randn = r => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / 0.7; };
 const show = id => $(id).classList.add('show');
 const hide = id => $(id).classList.remove('show');
-const hideAll = () => ['menu', 'char', 'mp', 'wheel', 'end', 'mg'].forEach(hide);
+const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
 
 /* ---------- Audio (Web Audio, todo sintetizado) ---------- */
 const AU = (() => {
@@ -708,7 +719,28 @@ function renderPts() {
   t.textContent = 'Etapa ' + R.n + ' de ' + T.stages; t.className = g > 0 ? 'win' : 'lose'; p.textContent = lead + ' Vas ' + pos + '° en la tabla.';
   b.textContent = 'Siguiente etapa'; b.onclick = () => { $('endl').innerHTML = ''; showWheel(R.n + 1); };
 }
-function renderResult() {
+function renderResult() { if (G.phase === 'watch') { paintWatch(); return; } renderResult0(); paintEndW(); }
+function paintEndW() { const b = $('endw'); if (!b) return; const left = R && R.items && R.items.some(i => !i.fin && !i.me); b.style.display = G.phase === 'result' && left ? '' : 'none'; }
+/* ---------- Modo espectador ---------- */
+let WT = null; // id del corredor que miro
+function watchList() { const L = R.items.filter(i => !i.me && !i.fin && i.st !== 'out'); return (L.length ? L : R.items.filter(i => !i.me)).sort((a, b) => a.y - b.y); }
+function watchItem() { return R && R.items ? R.items.find(i => i.id === WT) || null : null; }
+function startWatch() {
+  if (!R || !R.items) return; const L = watchList(); if (!L.length) return;
+  const hum = L.find(i => i.e.human); WT = (hum || L.find(i => i.y > P.y) || L[0]).id;
+  G.phase = 'watch'; hideAll(); $('hud').classList.remove('on'); $('watch').classList.add('on'); const w = watchItem(); if (w) cam.y = w.y; paintWatch();
+}
+function stepWatch(d) { const L = watchList(); if (!L.length) return; let i = L.findIndex(x => x.id === WT); i = i < 0 ? 0 : (i + d + L.length) % L.length; WT = L[i].id; paintWatch(); }
+function paintWatch() {
+  const w = watchItem(); if (!w) return;
+  const pos = 1 + R.items.filter(i => i !== w && (i.fin && !w.fin || (i.fin === w.fin && i.y < w.y))).length;
+  $('wname').textContent = (w.e.human ? '👤 ' : '') + w.e.name; $('wsub').textContent = w.fin ? 'Llegó a la meta' : 'Viendo a · puesto ' + pos;
+  const r = $('wres'); r.classList.toggle('rdy', !!R.survivors); r.textContent = R.survivors ? 'Resultados listos ✓' : 'Ver resultados';
+}
+function stopWatch() { $('watch').classList.remove('on'); WT = null; G.phase = 'result'; renderResult(); }
+$('endw').addEventListener('click', startWatch);
+$('wprev').addEventListener('click', () => stepWatch(-1)); $('wnext').addEventListener('click', () => stepWatch(1)); $('wres').addEventListener('click', stopWatch);
+function renderResult0() {
   if (G.phase !== 'race' && G.phase !== 'result') return;
   if (isPts()) { G.phase = 'result'; stopJoy(); $('hud').classList.remove('on'); hideAll(); show('end'); $('endb2').style.display = 'none'; renderPts(); return; }
   $('endl').innerHTML = '';
@@ -1378,11 +1410,11 @@ const V3 = (() => {
       let y = r.z || 0, s = 1.15;
       if (r.st === 'fall') { const k = clamp(1 - (r.ft2 || 0.6) / 1.2, 0, 1); y = -k * 34; s = 1.15 * (1 - k * 0.6); }
       g.position.set(zx, y, zz); g.scale.setScalar(s); g.userData.sh.position.y = y > 0 ? (0.7 - y) / s : 0.7; g.userData.sh.scale.setScalar(y > 0 ? Math.max(0.5, 1 - y / 60) : 1);
-      g.visible = (!(r.stun && Math.floor(t * 16) % 2) || r.st === 'fall') && (r.me || zz < cam.y + 110);
+      g.visible = (!(r.stun && Math.floor(t * 16) % 2) || r.st === 'fall') && (r.me || r.id === WT || zz < cam.y + 110);
       animChar(g, t + r.e.slot, r.walk && r.st !== 'fall' && !(r.z > 0));
     });
     for (const k in chars) if (!seen[k]) chars[k].g.visible = false;
-    const tx = X(P.x) * 0.85; camX += (tx - camX) * Math.min(1, dt * 5);
+    const wf = G.phase === 'watch' ? watchItem() : null; const tx = X(wf ? wf.x : P.x) * 0.85; camX += (tx - camX) * Math.min(1, dt * 5);
     const back = W < H ? 175 : 150, up = W < H ? 175 : 130;
     camera.position.set(camX, up, cam.y + back); camera.lookAt(camX, 0, cam.y - 85);
     rd.render(scene, camera);
@@ -1412,9 +1444,9 @@ function overlay3d(ts) {
   c.setTransform(DPR, 0, 0, DPR, 0, 0); c.textAlign = 'center';
   R.items.forEach(r => {
     if (r.st === 'fall') return;
-    const sp = r.e.spec, lab = r.me || r.e.human, bub = bubble && sp.q && (r.me || r.e.human || r.id.charCodeAt(1) % 6 === 0);
+    const sp = r.e.spec, lab = r.me || r.e.human || r.id === WT, bub = bubble && sp.q && (r.me || r.e.human || r.id.charCodeAt(1) % 6 === 0);
     if (!lab && !bub && !r.stun) return;
-    const p = V3.project(r.x, r.y, 56 + (r.z || 0)); if (!p || p[1] < 20 || p[1] > H || p[0] < -60 || p[0] > W + 60) return;
+    const p = V3.project(r.x, r.y, 56 + (r.z || 0)); if (G.phase === 'watch' && r.id === WT && p) { c.fillStyle = '#35d0e0'; c.beginPath(); c.moveTo(p[0] - 7, p[1] - 30); c.lineTo(p[0] + 7, p[1] - 30); c.lineTo(p[0], p[1] - 20); c.fill(); } if (!p || p[1] < 20 || p[1] > H || p[0] < -60 || p[0] > W + 60) return;
     const x = p[0], y = p[1];
     if (r.stun) { c.fillStyle = '#ffe14d'; for (let i = 0; i < 3; i++) { const a = t * 7 + i * 2.1; c.beginPath(); c.arc(x + Math.cos(a) * 12, y + 4 + Math.sin(a) * 4, 3, 0, 7); c.fill(); } }
     if (lab) { c.font = '800 13px Nunito, sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000a'; const s = r.me ? 'Tú' : r.e.name; c.strokeText(s, x, y - 6); c.fillStyle = r.me ? '#fff' : '#9be8f2'; c.fillText(s, x, y - 6); }
@@ -1425,9 +1457,9 @@ function overlay3d(ts) {
 }
 function drawBar() {
   const c = cx; c.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready') {
+  if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready' || G.phase === 'watch') {
     const bx = W - 14, y0 = 130, y1 = H - 60; c.fillStyle = '#0008'; c.fillRect(bx - 4, y0, 8, y1 - y0);
-    R.items.forEach(r => { const u = clamp(1 - r.y / track.L, 0, 1); c.fillStyle = r.me ? '#ffb62e' : r.fin ? '#4cd47c' : r.e.human ? '#35d0e0' : '#ffffffaa'; c.beginPath(); c.arc(bx, y1 - u * (y1 - y0), r.me ? 6 : r.e.human ? 4 : 2.5, 0, 7); c.fill(); });
+    R.items.forEach(r => { const u = clamp(1 - r.y / track.L, 0, 1); c.fillStyle = r.me ? '#ffb62e' : r.id === WT ? '#35d0e0' : r.fin ? '#4cd47c' : r.e.human ? '#35d0e0' : '#ffffffaa'; c.beginPath(); c.arc(bx, y1 - u * (y1 - y0), r.me ? 6 : r.e.human ? 4 : 2.5, 0, 7); c.fill(); });
   }
 }
 function render(ts) {
@@ -1558,19 +1590,21 @@ function startMulti(go) {
 }
 
 /* ---------- Bucle principal ---------- */
-let lastTs = 0, lobbyT = 0;
+let lastTs = 0, lobbyT = 0, watchT = 0;
 function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
   const ph = G.phase;
   if (ph === 'count' || ph === 'race') updateWorld(dt);
   if (ph === 'ready') { buildItems(); checkReady(); }
-  if (R && (ph === 'count' || ph === 'race' || ph === 'result' || ph === 'ready')) { buildItems(); if (ph === 'race' || ph === 'result') checkResolution(); if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready') updateHud(); }
+  if (R && (ph === 'result' || ph === 'watch')) { R.rt += dt; G.clock += dt; }
+  if (R && ph === 'watch') { const w = watchItem(); if (w) cam.y += (w.y - cam.y) * Math.min(1, dt * 6); if ((watchT -= dt) <= 0) { watchT = 0.3; paintWatch(); } }
+  if (R && (ph === 'count' || ph === 'race' || ph === 'result' || ph === 'ready' || ph === 'watch')) { buildItems(); if (ph === 'race' || ph === 'result' || ph === 'watch') checkResolution(); if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready') updateHud(); }
   if (G.phase === 'race' && mg) stepMg(dt);
   netTick(dt);
   if ((ph === 'mp') && (lobbyT -= dt) <= 0) { lobbyT = 0.4; lobbyTick(false); }
   if (ph === 'char') drawPreview('cprev', draft, ts / 1000, 3.4, 118);
   if (ph === 'menu' && ME) drawPreview('mprev', ME, ts / 1000, 2.5, 80);
-  if (!mg && (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready' || G.phase === 'result')) render(ts);
+  if (!mg && (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready' || G.phase === 'result' || G.phase === 'watch')) render(ts);
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);
