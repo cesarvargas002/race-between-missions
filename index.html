@@ -797,14 +797,38 @@ function showWheel(n) {
 function enterReady(n) {
   setupRound(n); hide('wheel'); $('hud').classList.add('on'); AU.music(map.id);
   $('rno').textContent = (isPts() ? 'Etapa ' : 'Ronda ') + n + ' de ' + T.stages; document.querySelector('#hr small').textContent = isPts() ? 'Puntos' : 'Cupos'; $('rmap').textContent = map.n;
-  G.phase = 'ready'; R.readyAt = performance.now(); setPres({ m: 'play', r: n, rr: n, s: 'c', h: Object.assign({}, P.hist), x: Math.round(P.x), y: Math.round(P.y), rt: 0 });
+  G.phase = 'ready'; R.readyAt = performance.now(); setPres({ m: 'play', r: n, rr: n, s: 'c', cs: 0, h: Object.assign({}, P.hist), x: Math.round(P.x), y: Math.round(P.y), rt: 0 });
   const cd = $('cd'); cd.className = 'sm'; cd.style.display = 'block'; cd.textContent = T.mode === 'multi' ? 'Esperando a los demás…' : ''; if (T.mode !== 'multi') startCount();
 }
-function startCount() { G.phase = 'count'; G.cd = 3.2; const cd = $('cd'); cd.className = ''; cd.style.display = 'block'; }
+function startCount(late) { G.phase = 'count'; G.cd = 3.2 - (late || 0); const cd = $('cd'); cd.className = ''; cd.style.display = 'block'; }
+/* Inicio sincronizado: el primero (por id de sala) entre los que ya están listos da la largada (cs = ronda)
+   y todos arrancan la cuenta al verla. Quien llega tarde entra con el reloj de carrera del que dio la largada. */
+function myPeerId() { return T.ents.me && T.ents.me.peer || ''; }
+function starter() {
+  let best = null;
+  humanIds().forEach(id => { if (id === 'me') return; const pr = remotePres(id); if (pr && pr.cs === R.n && pr.r === R.n) { const pe = T.ents[id].peer; if (!best || pe < best.pe) best = { id, pe, pr }; } });
+  return best;
+}
 function checkReady() {
-  const hs = humanIds().filter(id => id !== 'me'); const waited = performance.now() - R.readyAt;
-  const ok = hs.every(id => { const pr = remotePres(id); return !pr || (Number.isFinite(pr.rr) && pr.rr >= R.n); });
-  if (ok || waited > 15000) startCount();
+  const hs = humanIds().filter(id => id !== 'me'), waited = performance.now() - R.readyAt;
+  if (!hs.length) { startCount(); return; }
+  const st = starter();
+  if (st) {
+    const pr = st.pr;
+    if (pr.s === 'r' && Number.isFinite(pr.rt)) { startCount(3.2); G.phase = 'race'; G.go = 0.8; R.rt = pr.rt + 0.15; G.clock = R.rt + 3.2; setPres({ s: 'r' }); AU.sfx('go'); return; }
+    startCount(pr.s === 'c' ? 0.15 : 0); return;
+  }
+  if (R.cs) return;
+  const ready = hs.filter(id => { const pr = remotePres(id); return pr && Number.isFinite(pr.rr) && pr.rr >= R.n; });
+  const all = hs.every(id => { const pr = remotePres(id); return !pr || (Number.isFinite(pr.rr) && pr.rr >= R.n); });
+  const lead = ready.every(id => myPeerId() < T.ents[id].peer);
+  if ((lead && (all || waited > 15000)) || waited > 25000) { R.cs = 1; setPres({ cs: R.n }); setTimeout(() => { if (G.phase === 'ready') startCount(); }, 150); R.readyAt = Infinity; }
+}
+function syncClock(dt) {
+  if (T.mode !== 'multi' || G.phase !== 'race') return;
+  const st = starter(); if (!st || st.pe > myPeerId() && R.cs) return; const pr = st.pr;
+  if (pr.s !== 'r' || !Number.isFinite(pr.rt)) return;
+  const d = pr.rt + 0.15 - R.rt; if (Math.abs(d) > 0.5) { const k = d * Math.min(1, dt * 2); R.rt += k; G.clock += k; }
 }
 
 /* ---------- Jugador ---------- */
@@ -911,6 +935,7 @@ function updateWorld(dt) {
 }
 function netTick(dt) {
   if (!RM) return;
+  if (R && T) syncClock(dt);
   if (G.phase === 'race') { mpTimer += dt; if (mpTimer >= 0.1) { mpTimer = 0; setPres({ x: Math.round(P.x), y: Math.round(P.y), j: Math.round(P.z), f: P.face, z: P.stun > 0 ? 1 : 0, fl: P.state === 'fall' ? 1 : 0, ms: mg ? 1 : 0, rt: Math.round(R.rt * 10) / 10, r: R.n }); } }
 }
 
