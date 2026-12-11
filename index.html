@@ -641,13 +641,13 @@ function genTrack(m, L, nGates, r, f) {
     else if (k === 'laser') { t.lasers.push({ y, per: rnd(2.2, 3, r) / f, ph: rnd(0, 3, r) }); y -= rnd(190, 230, r); }
     else { t.zones.push({ k: 'conv', x: 0, y: y - 170, w: TW, h: 170, dir: r() < 0.5 ? -1 : 1 }); y -= 250; }
   }
-  t.spins.forEach(o => t.hz.push({ y: o.y, p: 0.24, pen: 1.1, back: 22 }));
-  t.pushes.forEach(o => t.hz.push({ y: o.y, p: 0.22, pen: 0.9, back: 34 }));
-  t.pits.forEach(o => t.hz.push({ y: o.y + o.h / 2, p: o.ho ? 0.07 : o.ch ? 0.1 : 0.14, pen: 1.8, back: 40 }));
+  t.spins.forEach(o => t.hz.push({ y: o.y, p: 0.24, pen: 1.1, back: 22, geo: 1 }));
+  t.pushes.forEach(o => t.hz.push({ y: o.y, p: 0.22, pen: 0.9, back: 34, geo: 1 }));
+  t.pits.forEach(o => t.hz.push({ y: o.y + o.h / 2, pit: o, p: o.ho ? 0.07 : o.ch ? 0.1 : 0.14, pen: 1.8, back: 40 }));
   t.hurdles.forEach(o => t.hz.push({ y: o.y, p: 0.16, pen: 0.45, back: 15 }));
   t.sweeps.forEach(o => t.hz.push({ y: o.y, p: 0.2, pen: 0.5, back: 20 }));
-  t.hams.forEach(o => t.hz.push({ y: o.y, p: 0.2, pen: 0.8, back: 20 }));
-  t.lasers.forEach(o => t.hz.push({ y: o.y, p: 0.18, pen: 0.8, back: 30 }));
+  t.hams.forEach(o => t.hz.push({ y: o.y, p: 0.2, pen: 0.8, back: 20, geo: 1 }));
+  t.lasers.forEach(o => t.hz.push({ y: o.y, p: 0.18, pen: 0.8, back: 30, geo: 1 }));
   t.zones.forEach(z => { if (z.k !== 'mud' && z.k !== 'sand') t.hz.push({ y: z.y + z.h / 2, p: 0.17, pen: 0.9, back: 0 }); });
   t.hz.sort((a, b) => b.y - a.y);
   return t;
@@ -660,21 +660,62 @@ function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l2 
 
 /* ---------- Bots deterministas ---------- */
 function simBot(skill, seed, tr, slot) {
+  // Simulación determinista: misma semilla y pista => mismo recorrido en todos los dispositivos.
+  // Los bots esquivan hoyos y hongos, esperan su momento en obstáculos móviles y, si fallan, chocan de verdad.
   const r = mulberry32(seed), rn = (a, b) => a + r() * (b - a);
-  let x = 36 + (slot % 6) * 58, y = tr.L + 50 + Math.floor(slot / 6) * 30, tx = rn(40, 320), txT = rn(0.5, 2), stun = 0, wait = 0, gi = 0, hi = 0, st = 0;
+  let x = 36 + (slot % 6) * 58, y = tr.L + 50 + Math.floor(slot / 6) * 30, tx = rn(40, 320), txT = rn(0.5, 2), stun = 0, wait = 0, gi = 0, hi = 0, st = 0, fall = 0, frx = 0, fry = 0, ghost = 0, stuckT = 0;
   const xs = [x], ys = [y], fl = [0], dt = 1 / 30; let Tt = 999;
+  const sf = clamp(0.5 + skill * 0.18, 0.1, 0.9), C0 = 3.2;
+  const hz = tr.hz.filter(h => !h.geo);
+  const dyn = []; tr.spins.forEach(o => dyn.push({ k: 's', o })); tr.pushes.forEach(o => dyn.push({ k: 'p', o })); tr.hams.forEach(o => dyn.push({ k: 'h', o })); tr.lasers.forEach(o => dyn.push({ k: 'l', o }));
+  dyn.forEach(d => { d.dec = null; d.w = 0; });
+  const hits = (d, px, py, c) => {
+    const o = d.o;
+    if (d.k === 's') { const a = o.a + o.w * c; return segDist(px, py, o.x - Math.cos(a) * o.r, o.y - Math.sin(a) * o.r, o.x + Math.cos(a) * o.r, o.y + Math.sin(a) * o.r) < 17; }
+    if (d.k === 'p') return Math.abs(px - (TW / 2 + Math.sin(c * o.sp + o.ph) * 95)) < 99 && Math.abs(py - o.y) < 21;
+    if (d.k === 'h') return Math.abs(px - (TW / 2 + Math.sin(c * o.sp + o.ph) * 140)) < 33 && Math.abs(py - o.y) < 24;
+    const u = ((c + o.ph) % o.per) / o.per; return u < 0.6 && Math.abs(py - o.y) < 11;
+  };
+  const statics = []; tr.pits.forEach(p => { if (!p.ch) statics.push({ x0: p.x - 16, x1: p.x + p.w + 16, y0: p.y - 10, y1: p.y + p.h + 10 }); });
+  tr.bumps.forEach(b => statics.push({ x0: b.x - b.r - 14, x1: b.x + b.r + 14, y0: b.y - b.r - 8, y1: b.y + b.r + 8 }));
+  const solid = (px, py) => tr.pits.some(q => !q.ch && px > q.x - 5 && px < q.x + q.w + 5 && py > q.y - 5 && py < q.y + q.h + 5) || tr.bumps.some(q => Math.hypot(px - q.x, py - q.y) < q.r + 11);
+  const blocked = (px, ya, yb) => statics.some(s => px > s.x0 && px < s.x1 && s.y1 > ya && s.y0 < yb);
+  const freeX = (want, ya, yb) => { if (!blocked(want, ya, yb)) return want; for (let d = 12; d < TW; d += 12) { for (const sg of [-1, 1]) { const c = want + sg * d; if (c > 24 && c < TW - 24 && !blocked(c, ya, yb)) return c; } } return want; };
   for (let k = 1; k <= 30 * 260; k++) {
-    let f = 0;
-    if (st === 1) { wait -= dt; f = 2; if (wait <= 0) { st = 0; gi++; } }
+    let f = 0; const c = C0 + k * dt;
+    if (fall > 0) { fall -= dt; f = 8; if (fall <= 0) { x = frx; y = fry; stun = 0.4; } }
+    else if (st === 1) { wait -= dt; f = 2; if (wait <= 0) { st = 0; gi++; } }
     else if (stun > 0) { stun -= dt; f = 1; }
     else {
       let sp = (140 + skill * 13) * (tr.slide ? 1.3 : 1); if (tr.mud) { const z = tr.zones.find(z => (z.k === 'mud' || z.k === 'sand') && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h); if (z) sp *= 0.72; }
-      y -= sp * dt; txT -= dt; if (txT <= 0) { tx = rn(40, 320); txT = rn(0.8, 2.2); }
-      x += (tx - x) * Math.min(1, dt * 2.5);
+      txT -= dt; if (txT <= 0) { tx = rn(40, 320); txT = rn(0.8, 2.2); }
+      // rodear obstáculos fijos que vienen adelante
+      let goal = tx; const near = dyn.find(d => d.o.y < y + (d.k === 's' ? d.o.r : 10) && d.o.y > y - 90 - (d.k === 's' ? d.o.r : 0));
+      if (near && near.k === 's') { const o = near.o, L = o.x - o.r - 26, Rr = o.x + o.r + 26; if (Math.abs(x - o.x) < o.r + 20) goal = (L > 26 && (Rr > TW - 26 || x < o.x)) ? L : Rr; }
+      { let nb = null; for (const q of statics) if (q.y1 > y - 170 && q.y0 < y + 4 && (!nb || q.y1 > nb.y1)) nb = q; if (nb) goal = freeX(goal, nb.y0 - 2, Math.min(y, nb.y1 + 2)); }
+      const steer = goal !== tx ? 4.5 : 2.5; let nx = x + (goal - x) * Math.min(1, dt * steer);
+      if (blocked(x, y - 40, y) && blocked(nx, y - 40, y)) sp *= 0.25;
+      let ny = y - sp * dt, held = false;
+      // obstáculos móviles: esperar el momento o chocar
+      for (const d of dyn) {
+        const rc = d.k === 's' ? d.o.r + 22 : 30;
+        if (d.dec === 'done' || d.o.y > y + rc || d.o.y < ny - rc - 10) continue;
+        if (!hits(d, nx, ny, c + dt)) { if (d.o.y > ny + rc - 5) d.dec = 'done'; continue; }
+        if (d.dec === null) d.dec = r() < 0.55 + sf * 0.45 ? 'wait' : 'hit';
+        if (d.dec === 'wait' && d.w < 6 && !hits(d, x, y, c + dt)) { d.w += dt; held = true; ny = y; if (hits(d, nx, y, c + dt)) nx = x; continue; }
+        // golpe: mismo efecto que en el jugador (aturdido y empujado hacia atrás)
+        d.dec = null; d.w = 0; stun = d.k === 'l' ? 0.7 : d.k === 'p' ? 0.5 : 0.6; f = 1; ny = d.o.y + (d.k === 'p' ? 26 : 22); if (d.k === 's' || d.k === 'h') nx = clamp(nx + (r() < 0.5 ? -40 : 40), 24, TW - 24); break;
+      }
+      if (ghost > 0) ghost -= dt;
+      else if (!solid(x, y) && solid(nx, ny)) { if (!solid(nx, y)) ny = y; else if (!solid(x, ny)) nx = x; else { const sd = goal >= x ? 1 : -1; if (!solid(x + sd * 4, y)) nx = x + sd * 4; else if (!solid(x - sd * 4, y)) nx = x - sd * 4; else nx = x; ny = y; } }
+      if (Math.abs(nx - x) + Math.abs(ny - y) < 0.3 && !held) { stuckT += dt; if (stuckT > 1) { ghost = 0.6; stuckT = 0; } } else stuckT = 0;
+      x = nx; y = ny;
       const g = tr.gates[gi];
       if (g && y <= g.y + 16) { y = g.y + 16; st = 1; wait = clamp(8 - skill * 1.6 + rn(-2.5, 2.5), 3.5, 15); f = 2; }
-      else {
-        while (hi < tr.hz.length && y <= tr.hz[hi].y) { const h = tr.hz[hi++], sf = clamp(0.5 + skill * 0.18, 0.1, 0.9); if (r() < h.p * (1.45 - sf)) { stun = h.pen; y += h.back; f = 1; } }
+      else if (!held && f !== 1) {
+        while (hi < hz.length && y <= hz[hi].y) { const h = hz[hi++]; if (r() < h.p * (1.45 - sf)) {
+          if (h.pit) { const p = h.pit; frx = clamp(p.x + p.w / 2 + (p.w > TW / 2 ? 0 : (r() < 0.5 ? -1 : 1) * (p.w / 2 + 30)), 30, TW - 30); if (frx > p.x - 2 && frx < p.x + p.w + 2) frx = 180; fry = p.y + p.h + 30; x = clamp(x, p.x + 10, p.x + p.w - 10); y = p.y + p.h / 2; fall = 1.2; f = 8; break; }
+          stun = h.pen; y += h.back; f = 1; } }
         if (y <= 0) { Tt = k * dt; y = -20 - r() * 40; xs.push(x); ys.push(y); fl.push(4); break; }
       }
     }
@@ -682,6 +723,7 @@ function simBot(skill, seed, tr, slot) {
   }
   return { xs, ys, fl, T: Tt };
 }
+function botFall(sim, rt) { let i = Math.min(sim.fl.length - 1, Math.floor(Math.max(0, rt) * 10)), n = 0; while (i - n > 0 && sim.fl[i - n - 1] === 8 && n < 12) n++; return Math.max(0, 1.2 - n * 0.1 - (rt * 10 % 1) * 0.1); }
 function botAt(sim, rt) {
   const i = Math.max(0, rt) * 10, n = sim.xs.length - 1, i0 = Math.min(n, Math.floor(i)), i1 = Math.min(n, i0 + 1), f = i - Math.floor(i);
   const x = sim.xs[i0] + (sim.xs[i1] - sim.xs[i0]) * f, y = sim.ys[i0] + (sim.ys[i1] - sim.ys[i0]) * f, dx = sim.xs[i1] - sim.xs[i0];
@@ -961,7 +1003,7 @@ function buildItems() {
   R.ids.forEach(id => {
     const e = T.ents[id];
     if (id === 'me') { items.push({ id, e, x: P.x, y: P.y, z: P.z, face: P.face, st: P.state, stun: P.stun > 0, walk: P.moving && !mg, me: true, fin: P.hasFt, ft2: P.ft2 }); return; }
-    if (e.bot) { const b = botAt(R.sims[id], R.rt); let bz = 0; if (!(b.fl & 7)) { for (const o of track.ramps) { const d = o.y + o.h - b.y; if (d > 0 && d < 190) bz = Math.max(bz, 48 * Math.sin(Math.PI * d / 190)); } for (const h of track.hurdles) { const d = Math.abs(b.y - h.y); if (d < 42) bz = Math.max(bz, 26 * (1 - (d / 42) ** 2)); } for (const o of track.sweeps) { const d = Math.abs(b.y - o.y); if (d < 60 && Math.sin((G.clock + b.x) * 3) > 0.3) bz = Math.max(bz, 20 * (1 - (d / 60) ** 2)); } } items.push({ id, e, x: b.x, y: b.y, z: bz, face: b.face, st: b.fl & 4 ? 'fin' : 'run', stun: !!(b.fl & 1), walk: !(b.fl & 7), fin: !!(b.fl & 4), mission: !!(b.fl & 2) }); return; }
+    if (e.bot) { const b = botAt(R.sims[id], R.rt); let bz = 0; if (!(b.fl & 15)) { for (const o of track.ramps) { const d = o.y + o.h - b.y; if (d > 0 && d < 190) bz = Math.max(bz, 48 * Math.sin(Math.PI * d / 190)); } for (const o of track.pits) if (o.ch) { const d = o.y + o.h + 50 - b.y; if (d > 0 && d < o.h + 100) bz = Math.max(bz, 40 * Math.sin(Math.PI * d / (o.h + 100))); } for (const h of track.hurdles) { const d = Math.abs(b.y - h.y); if (d < 42) bz = Math.max(bz, 26 * (1 - (d / 42) ** 2)); } for (const o of track.sweeps) { const d = Math.abs(b.y - o.y); if (d < 60 && Math.sin((G.clock + b.x) * 3) > 0.3) bz = Math.max(bz, 20 * (1 - (d / 60) ** 2)); } } items.push({ id, e, x: b.x, y: b.y, z: bz, face: b.face, st: b.fl & 4 ? 'fin' : b.fl & 8 ? 'fall' : 'run', stun: !!(b.fl & 1), walk: !(b.fl & 15), fin: !!(b.fl & 4), mission: !!(b.fl & 2), ft2: b.fl & 8 ? botFall(R.sims[id], R.rt) : 0 }); return; }
     const pr = remotePres(id); if (!pr || pr.r !== R.n) return;
     const rm = R.rem[id] || (R.rem[id] = { x: pr.x, y: pr.y });
     const tx = Number.isFinite(pr.x) ? pr.x : rm.x, ty = Number.isFinite(pr.y) ? pr.y : rm.y;
@@ -1854,7 +1896,7 @@ $('binst').addEventListener('click', async () => {
 $('instok').addEventListener('click', () => toMenu());
 roomApi = makeRoomApi(); if (G.phase === 'menu') toMenu(); friendsInit();
 requestAnimationFrame(frame);
-window.__dbg = { V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
+window.__dbg = { segDist, V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
 })();
 </script>
 </body>
