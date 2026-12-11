@@ -59,6 +59,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </div>
 <div id="joy"><div id="knob"></div></div>
 <style>
+#cer{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 14px);display:none;flex-direction:column;align-items:center;gap:4px;z-index:20;pointer-events:none;text-align:center;padding:0 12px}
+#cer.on{display:flex}
+#certt{font:800 clamp(36px,11vw,56px)/1 var(--disp);color:var(--amber);text-shadow:0 4px 0 #000a}
+#certs{font:800 15px var(--body);color:#fff;text-shadow:0 2px 6px #000;background:#0b1020aa;border-radius:12px;padding:4px 12px}
+#cerskip{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);pointer-events:auto}
+</style>
+<div id="cer"><div id="certt"></div><div id="certs"></div><button class="btn ghost sm" id="cerskip" type="button">Saltar ▶</button></div>
+<style>
 #watch{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);display:none;flex-direction:column;align-items:center;gap:8px;z-index:20;pointer-events:none}
 #watch.on{display:flex}
 #watch .wb{display:flex;align-items:center;gap:8px;pointer-events:auto}
@@ -251,7 +259,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <h1 id="endt"></h1>
   <p id="endp"></p>
   <ol id="endl"></ol>
-  <div class="stack"><button class="btn" id="endb" type="button">Continuar</button><button class="btn ghost" id="endw" type="button" style="display:none">👀 Ver cómo van los demás</button><button class="btn ghost" id="endb2" type="button" style="display:none">Volver al menú</button></div>
+  <div class="stack"><button class="btn" id="endb" type="button">Continuar</button><button class="btn ghost" id="endw" type="button" style="display:none">👀 Ver cómo van los demás</button><button class="btn ghost" id="endsp" type="button" style="display:none">👀 Seguir viendo el torneo</button><button class="btn ghost" id="endb2" type="button" style="display:none">Volver al menú</button></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -268,7 +276,7 @@ const shuffle = (a, r) => { r = r || Math.random; a = a.slice(); for (let i = a.
 const randn = r => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / 0.7; };
 const show = id => $(id).classList.add('show');
 const hide = id => $(id).classList.remove('show');
-const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg', 'fr', 'insth'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); };
+const hideAll = () => { ['menu', 'char', 'mp', 'wheel', 'end', 'mg', 'fr', 'insth'].forEach(hide); const w = document.getElementById('watch'); if (w) w.classList.remove('on'); const ce = document.getElementById('cer'); if (ce) ce.classList.remove('on'); };
 
 /* ---------- Audio (Web Audio, todo sintetizado) ---------- */
 const AU = (() => {
@@ -796,7 +804,7 @@ function checkResolution() {
   }
   if (R.myRes) {
     const done = humanIds().every(id => { if (id === 'me') return true; const pr = remotePres(id); if (!pr) return true; return pr.r > R.n || histOf(pr, R.n) !== undefined; });
-    if (done) { R.survivors = isPts() ? R.ids.slice() : timesList().slice(0, R.K).map(x => x.id); if (isPts()) scoreStage(); renderResult(); }
+    if (done) { R.survivors = isPts() ? R.ids.slice() : timesList().slice(0, R.K).map(x => x.id); if (isPts()) scoreStage(); scheduleCere(); renderResult(); }
   }
 }
 function scoreStage() {
@@ -820,7 +828,7 @@ function renderPts() {
   b.textContent = 'Siguiente etapa'; b.onclick = () => { $('endl').innerHTML = ''; showWheel(R.n + 1); };
 }
 function renderResult() { if (G.phase === 'watch') { paintWatch(); return; } renderResult0(); paintEndW(); }
-function paintEndW() { const b = $('endw'); if (!b) return; const left = R && R.items && R.items.some(i => !i.fin && !i.me); b.style.display = G.phase === 'result' && left ? '' : 'none'; }
+function paintEndW() { const b = $('endw'); if (!b) return; const left = R && R.items && R.items.some(i => !i.fin && !i.me); b.style.display = G.phase === 'result' && left ? '' : 'none'; const sp = $('endsp'); if (sp) sp.style.display = G.phase === 'result' && T && !isPts() && R.myRes && R.myRes.out && R.n < T.stages ? '' : 'none'; }
 /* ---------- Modo espectador ---------- */
 let WT = null; // id del corredor que miro
 function watchList() { const L = R.items.filter(i => !i.me && !i.fin && i.st !== 'out'); return (L.length ? L : R.items.filter(i => !i.me)).sort((a, b) => a.y - b.y); }
@@ -838,7 +846,7 @@ function paintWatch() {
   const r = $('wres'); r.classList.toggle('rdy', !!R.survivors); r.textContent = R.survivors ? 'Resultados listos ✓' : 'Ver resultados';
 }
 function stopWatch() { $('watch').classList.remove('on'); WT = null; G.phase = 'result'; renderResult(); }
-$('endw').addEventListener('click', startWatch);
+$('endw').addEventListener('click', startWatch); $('endsp').addEventListener('click', specStart);
 $('wprev').addEventListener('click', () => stepWatch(-1)); $('wnext').addEventListener('click', () => stepWatch(1)); $('wres').addEventListener('click', stopWatch);
 function renderResult0() {
   if (G.phase !== 'race' && G.phase !== 'result') return;
@@ -929,8 +937,9 @@ function checkReady() {
   if ((lead && !miss.length) || R.force) { $('cdgo').style.display = 'none'; R.cs = 1; setPres({ cs: R.n }); setTimeout(() => { if (G.phase === 'ready') startCount(); }, 150); R.readyAt = Infinity; }
 }
 function syncClock(dt) {
-  if (T.mode !== 'multi' || G.phase !== 'race') return;
-  const st = starter(); if (!st || st.pe > myPeerId() && R.cs) return; const pr = st.pr;
+  if (T.mode !== 'multi' || !(G.phase === 'race' || (G.phase === 'watch' && R.spec))) return;
+  let st = starter(); if (!st && R.spec) { humanIds().forEach(id => { const pr = remotePres(id); if (pr && pr.r === R.n && pr.s === 'r' && Number.isFinite(pr.rt) && !st) st = { pr, pe: '' }; }); }
+  if (!st || st.pe > myPeerId() && R.cs) return; const pr = st.pr;
   if (pr.s !== 'r' || !Number.isFinite(pr.rt)) return;
   const d = pr.rt + 0.15 - R.rt; if (Math.abs(d) > 0.5) { const k = d * Math.min(1, dt * 2); R.rt += k; G.clock += k; }
 }
@@ -1552,6 +1561,7 @@ const V3 = (() => {
       if (r.me) { mvx = P.v.x; mvy = P.v.y; } else if (ch.px !== null) { mvx = (r.x - ch.px) / dt; mvy = (r.y - ch.py) / dt; }
       ch.px = r.x; ch.py = r.y;
       if (Math.hypot(mvx, mvy) > 12) { const want = Math.atan2(-mvx, -mvy); let d = want - ch.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); ch.yaw += d * Math.min(1, dt * 10); }
+      if (r.yaw !== undefined) ch.yaw = r.yaw;
       g.rotation.y = ch.yaw;
       let y = r.z || 0, s = 1.15;
       if (r.st === 'fall') { const k = clamp(1 - (r.ft2 || 0.6) / 1.2, 0, 1); y = -k * 34; s = 1.15 * (1 - k * 0.6); }
@@ -1560,9 +1570,10 @@ const V3 = (() => {
       animChar(g, t + r.e.slot, r.walk && r.st !== 'fall' && !(r.z > 0));
     });
     for (const k in chars) if (!seen[k]) chars[k].g.visible = false;
-    const wf = G.phase === 'watch' ? watchItem() : null; const tx = X(wf ? wf.x : P.x) * 0.85; camX += (tx - camX) * Math.min(1, dt * 5);
+    const wf = G.phase === 'watch' ? watchItem() : null; const tx = X(CAMX !== null ? CAMX : wf ? wf.x : P.x) * 0.85; camX += (tx - camX) * Math.min(1, dt * 5);
     const back = W < H ? 175 : 150, up = W < H ? 175 : 130;
     camera.position.set(camX, up, cam.y + back); camera.lookAt(camX, 0, cam.y - 85);
+    for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.life -= dt; q.vy -= (q.cf ? 60 : 420) * dt; q.m.position.x += q.vx * dt; q.m.position.y += q.vy * dt; q.m.position.z += q.vz * dt; q.m.rotation.x += dt * 7; q.m.rotation.z += dt * 5; if (q.life <= 0 || q.m.position.y < -2) { fx.remove(q.m); parts.splice(i, 1); } }
     rd.render(scene, camera);
   };
   const pv = new TH.Vector3();
@@ -1581,6 +1592,18 @@ const V3 = (() => {
     const k = Math.min(cn.width / 360, cn.height / 292), w = 360 * k, h = 292 * k; c.drawImage(off, (cn.width - w) / 2, (cn.height - h) / 2, w, h);
     return true;
   };
+  const fx = new TH.Group(); scene.add(fx); const parts = []; let podG = null;
+  api.burst = (x, y, h, cols) => { for (let i = 0; i < 28; i++) { const c = cols[i % cols.length], m = mesh(box(4, 4, 4), ML(c, { emissive: c, emissiveIntensity: 0.35 }), X(x), h, y), a = Math.random() * 6.28, sp = 50 + Math.random() * 130; fx.add(m); parts.push({ m, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 110 + Math.random() * 170, life: 1.1 + Math.random() * 0.6 }); }
+    const fl = mesh(sph(16, 10, 8), ML('#ffd23d', { emissive: '#ff8a1f', emissiveIntensity: 1, transparent: true, opacity: 0.9 }), X(x), h, y); fx.add(fl); parts.push({ m: fl, vx: 0, vz: 0, vy: 0, cf: 1, life: 0.25 }); };
+  api.confetti = (x, y) => { const cols = ['#ff5a5f', '#ffb62e', '#35d0e0', '#4cd47c', '#a15bf0', '#ffffff']; for (let i = 0; i < 14; i++) { const m = mesh(box(4, 0.6, 3), ML(cols[i % cols.length]), X(x + (Math.random() - 0.5) * 60), 150 + Math.random() * 30, y + (Math.random() - 0.5) * 60); fx.add(m); parts.push({ m, vx: (Math.random() - 0.5) * 30, vz: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, cf: 1, life: 4 }); } };
+  api.podium = (y, spots) => {
+    if (podG) { fx.remove(podG); podG = null; } if (y === null) return; podG = new TH.Group();
+    const cols = ['#ffd23d', '#c9d3e6', '#d08a4a'];
+    spots.forEach(([x, h], i) => { const tex = canvasTex(64, 64, (c, w, hh) => { c.fillStyle = cols[i]; c.fillRect(0, 0, w, hh); c.fillStyle = '#1b2033'; c.font = '800 46px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.fillText(String(i + 1), w / 2, 50); });
+      const mt = ML(cols[i]); const b = mesh(new TH.BoxGeometry(70, h, 52), [mt, mt, mt, mt, new TH.MeshLambertMaterial({ map: tex }), mt], X(x), h / 2, y); podG.add(b); });
+    fx.add(podG);
+  };
+  api.clearFx = () => { parts.forEach(q => fx.remove(q.m)); parts.length = 0; api.podium(null); };
   return api;
 })();
 
@@ -1590,7 +1613,7 @@ function overlay3d(ts) {
   c.setTransform(DPR, 0, 0, DPR, 0, 0); c.textAlign = 'center';
   R.items.forEach(r => {
     if (r.st === 'fall') return;
-    const sp = r.e.spec, lab = r.me || r.e.human || r.id === WT, bub = bubble && sp.q && (r.me || r.e.human || r.id.charCodeAt(1) % 6 === 0);
+    const sp = r.e.spec, lab = r.me || r.e.human || r.id === WT || r.lab, bub = bubble && sp.q && (r.me || r.e.human || r.id.charCodeAt(1) % 6 === 0);
     if (!lab && !bub && !r.stun) return;
     const p = V3.project(r.x, r.y, 56 + (r.z || 0)); if (G.phase === 'watch' && r.id === WT && p) { c.fillStyle = '#35d0e0'; c.beginPath(); c.moveTo(p[0] - 7, p[1] - 30); c.lineTo(p[0] + 7, p[1] - 30); c.lineTo(p[0], p[1] - 20); c.fill(); } if (!p || p[1] < 20 || p[1] > H || p[0] < -60 || p[0] > W + 60) return;
     const x = p[0], y = p[1];
@@ -1820,6 +1843,74 @@ $('faddb').addEventListener('click', () => {
 });
 $('fcopy').addEventListener('click', async () => { const n = $('frnote'); try { await navigator.clipboard.writeText(FID); n.textContent = 'Código copiado.'; } catch (_) { n.textContent = 'Tu código es ' + FID + '. Escríbelo a tu amigo.'; } });
 
+/* ---------- Ceremonias: fin de ronda (clasificados celebran, eliminados explotan) y podio final ---------- */
+let CE = null, CAMX = null;
+function scheduleCere() {
+  if (!R || !R.survivors || R.cerePending || R.cered) return;
+  const last = R.n === T.stages; if (!last && isPts()) return;
+  const L = timesList(); let at = R.rt;
+  if (!isPts()) { const k = last ? Math.min(3, L.length) : R.K; if (k > 0 && L[k - 1]) at = Math.min(L[k - 1].t, 600); }
+  R.cerePending = 1; R.cereAt = at + 1.2;
+}
+function cereCheck() { if (R && R.cerePending && !R.cered && (G.phase === 'result' || G.phase === 'watch') && R.rt >= R.cereAt) startCere(R.n === T.stages ? 'podium' : 'round'); }
+function startCere(kind) {
+  R.cerePending = 0; R.cered = 1; const list = []; let dur;
+  if (kind === 'round') {
+    const surv = R.survivors.slice(), out = R.ids.filter(id => !surv.includes(id));
+    const L = timesList().map(x => x.id); out.sort((a, b) => (L.indexOf(a) < 0 ? 99 : L.indexOf(a)) - (L.indexOf(b) < 0 ? 99 : L.indexOf(b)));
+    const place = (ids, row0) => ids.forEach((id, i) => { const per = 6, row = row0 + Math.floor(i / per), n = Math.min(per, ids.length - Math.floor(i / per) * per), col = i % per; list.push({ id, x: TW / 2 + (col - (n - 1) / 2) * 56, y: -300 - row * 48, z0: 0, cel: false, boom: null, gone: false, ph: i * 0.37 }); });
+    place(surv, 0); const r0 = Math.ceil(surv.length / 6); place(out, r0);
+    let bt = 1.4; list.forEach(o => { if (!surv.includes(o.id)) { o.boom = bt; bt += Math.max(0.08, 1.6 / Math.max(1, out.length)); } else o.cel = true; });
+    dur = bt + 2.2;
+    $('certt').textContent = '¡Pasan ' + surv.length + '!'; $('certs').textContent = 'Ronda ' + R.n + ' de ' + T.stages + ' · ' + out.length + ' eliminados';
+  } else {
+    const top = (isPts() ? standings() : timesList().map(x => x.id).concat(R.survivors || [])).filter((id, i, a) => a.indexOf(id) === i).slice(0, 3);
+    const spots = [[TW / 2, 52], [TW / 2 - 78, 36], [TW / 2 + 78, 24]];
+    top.forEach((id, i) => list.push({ id, x: spots[i][0], y: -320, z0: spots[i][1], cel: true, boom: null, gone: false, ph: i * 0.5, lab: true }));
+    if (V3 && V3.ok && V3.podium) V3.podium(-320, spots);
+    dur = 7;
+    $('certt').textContent = '¡Podio!'; $('certs').textContent = top.map((id, i) => (i + 1) + '° ' + (id === 'me' ? 'Tú' : T.ents[id].name)).join('   ');
+  }
+  CE = { kind, t: 0, list, dur, conf: 0 }; CAMX = TW / 2; cam.y = -235;
+  stopJoy(); closeMg(); hideAll(); $('hud').classList.remove('on'); $('cer').classList.add('on'); G.phase = 'cere';
+  AU.music(null); AU.sfx(kind === 'podium' ? 'champ' : 'qualify');
+}
+function cereTick(dt) {
+  if (!CE) return; CE.t += dt; G.clock += dt; const t = CE.t;
+  for (const o of CE.list) if (o.boom !== null && !o.gone && t >= o.boom) { o.gone = true; const sp = T.ents[o.id].spec; if (V3 && V3.ok && V3.burst) V3.burst(o.x, o.y, 14, [sp.c1, sp.c2, '#ffb62e', '#ff5a5f']); AU.sfx('hit'); }
+  if (CE.kind === 'podium' && V3 && V3.ok && V3.confetti && (CE.conf -= dt) <= 0) { CE.conf = 0.25; V3.confetti(TW / 2 + (Math.random() - 0.5) * 300, -320 + (Math.random() - 0.5) * 80); }
+  R.items = CE.list.filter(o => !o.gone).map(o => {
+    const e = T.ents[o.id], jump = o.cel && t > 0.6 ? Math.abs(Math.sin((t + o.ph) * 4.2)) * 20 : 0, shake = o.boom !== null && t > o.boom - 0.7;
+    return { id: o.id, e, x: o.x + (shake ? Math.sin(t * 60) * 2 : 0), y: o.y, z: o.z0 + jump, face: 1, st: 'run', stun: shake, walk: o.cel, fin: false, me: o.id === 'me', human: !!e.human, yaw: Math.PI, lab: o.lab, ft2: 0 };
+  });
+  if (t >= CE.dur) endCere();
+}
+function endCere() {
+  if (!CE) return; CE = null; CAMX = null; if (V3 && V3.ok && V3.clearFx) V3.clearFx(); $('cer').classList.remove('on');
+  if (T && T.spec && R.n < T.stages && R.myRes && R.myRes.out) { specNext(); return; }
+  G.phase = 'result'; AU.music(null); renderResult();
+}
+$('cerskip').addEventListener('click', () => { if (CE) CE.t = CE.dur; });
+/* ---------- Seguir viendo el torneo después de quedar fuera ---------- */
+function specStart() {
+  if (!T) return; T.spec = true;
+  if (R.survivors && R.cered) { specNext(); return; }
+  startWatch(); if (G.phase !== 'watch') { G.phase = 'watch'; hideAll(); $('watch').classList.add('on'); }
+}
+function specNext() {
+  const n = R.n + 1; T.alive = R.survivors.slice(); T.round = n; setupRound(n);
+  R.spec = 1; R.myRes = { out: true, spec: true }; P.state = 'out'; R.started = !humanIds().length;
+  hideAll(); $('hud').classList.remove('on'); $('watch').classList.add('on'); G.phase = 'watch'; AU.music(map.id);
+  const hs = humanIds(); WT = (hs[0] || R.ids[0]); buildItems(); const w = watchItem(); cam.y = w ? w.y : track.L; paintWatch();
+}
+function specClock() {
+  if (!R || !R.spec || R.started) return false;
+  let ref = null; humanIds().forEach(id => { const pr = remotePres(id); if (pr && pr.r === R.n && (pr.s === 'r' || pr.s === 'f' || pr.s === 'o') && Number.isFinite(pr.rt) && (!ref || pr.rt > ref.rt)) ref = pr; });
+  if (ref) { R.rt = ref.rt + 0.15; G.clock = R.rt + 3.2; R.started = 1; return false; }
+  if (!humanIds().some(id => remotePres(id))) { R.started = 1; return false; }
+  return true; // aún no empieza: el reloj espera
+}
+
 /* ---------- Bucle principal ---------- */
 let lastTs = 0, lobbyT = 0, watchT = 0;
 function frame(ts) {
@@ -1827,15 +1918,16 @@ function frame(ts) {
   const ph = G.phase;
   if (ph === 'count' || ph === 'race') updateWorld(dt);
   if (ph === 'ready') { buildItems(); checkReady(); }
-  if (R && (ph === 'result' || ph === 'watch')) { R.rt += dt; G.clock += dt; }
-  if (R && ph === 'watch') { const w = watchItem(); if (w) cam.y += (w.y - cam.y) * Math.min(1, dt * 6); if ((watchT -= dt) <= 0) { watchT = 0.3; paintWatch(); } }
+  if (R && (ph === 'result' || ph === 'watch') && !specClock()) { R.rt += dt; G.clock += dt; }
+  if (ph === 'cere') cereTick(dt); else cereCheck();
+  if (R && G.phase === 'watch') { const w = watchItem(); if (w) cam.y += (w.y - cam.y) * Math.min(1, dt * 6); if ((watchT -= dt) <= 0) { watchT = 0.3; paintWatch(); } }
   if (R && (ph === 'count' || ph === 'race' || ph === 'result' || ph === 'ready' || ph === 'watch')) { buildItems(); if (ph === 'race' || ph === 'result' || ph === 'watch') checkResolution(); if (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready') updateHud(); }
   if (G.phase === 'race' && mg) stepMg(dt);
   netTick(dt); friendsTick(dt);
   if ((ph === 'mp') && (lobbyT -= dt) <= 0) { lobbyT = 0.4; lobbyTick(false); }
   if (ph === 'char') drawPreview('cprev', draft, ts / 1000, 3.4, 118);
   if (ph === 'menu' && ME) drawPreview('mprev', ME, ts / 1000, 2.5, 80);
-  if (!mg && (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready' || G.phase === 'result' || G.phase === 'watch')) render(ts);
+  if (!mg && (G.phase === 'race' || G.phase === 'count' || G.phase === 'ready' || G.phase === 'result' || G.phase === 'watch' || G.phase === 'cere')) render(ts);
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);
@@ -1906,7 +1998,7 @@ $('binst').addEventListener('click', async () => {
 $('instok').addEventListener('click', () => toMenu());
 roomApi = makeRoomApi(); if (G.phase === 'menu') toMenu(); friendsInit();
 requestAnimationFrame(frame);
-window.__dbg = { segDist, V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
+window.__dbg = { get cam() { return cam; }, get CE() { return CE; }, segDist, V3, AU, get G() { return G; }, get R() { return R; }, get T() { return T; }, get P() { return P; }, get track() { return track; }, get mg() { return mg; }, get ME() { return ME; }, newTournament, showWheel, enterReady, startSolo, updateWorld, openMg, stepMg, drawChar, sanitizeSpec, randomSpec, simBot, mpEnter, startSolo };
 })();
 </script>
 </body>
