@@ -1886,11 +1886,18 @@ function cereTick(dt) {
   if (t >= CE.dur) endCere();
 }
 function endCere() {
-  if (!CE) return; CE = null; CAMX = null; if (V3 && V3.ok && V3.clearFx) V3.clearFx(); $('cer').classList.remove('on');
+  if (!CE) return; const after = CE.after; CE = null; CAMX = null; if (V3 && V3.ok && V3.clearFx) V3.clearFx(); $('cer').classList.remove('on');
   if (T && T.spec && R.n < T.stages && R.myRes && R.myRes.out) { specNext(); return; }
-  G.phase = 'result'; AU.music(null); renderResult();
+  G.phase = 'result'; AU.music(null); renderResult(); if (after) after();
 }
 $('cerskip').addEventListener('click', () => { if (CE) CE.t = CE.dur; });
+// Si tocas Continuar antes de que termine la ronda, la ceremonia se muestra primero y después sigue lo que tocaste.
+['endb', 'endb2'].forEach(id => $(id).addEventListener('click', e => {
+  if (!R || !R.survivors || R.cered || G.phase !== 'result') return;
+  if (!R.cerePending) scheduleCere(); if (!R.cerePending) return;
+  e.stopImmediatePropagation(); const b = e.currentTarget, fn = b.onclick; b.onclick = null; R.cereAt = R.rt; startCere(R.n === T.stages ? 'podium' : 'round');
+  if (CE) CE.after = () => { b.onclick = fn; b.click(); };
+}, true));
 /* ---------- Seguir viendo el torneo después de quedar fuera ---------- */
 function specStart() {
   if (!T) return; T.spec = true;
