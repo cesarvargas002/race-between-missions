@@ -241,7 +241,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #end h1.win{color:var(--green)}
 #end h1.lose{color:var(--red)}
 #end h1.wait{color:var(--amber)}
-#endl{margin:0;padding:8px 12px;list-style:none;width:min(100%,340px);background:var(--panel);border-radius:14px;font:700 14px/1.3 var(--body);text-align:left}
+#endl{margin:0;padding:8px 12px;list-style:none;width:min(100%,340px);max-height:min(46vh,420px);overflow-y:auto;position:relative;-webkit-overflow-scrolling:touch;background:var(--panel);border-radius:14px;font:700 14px/1.3 var(--body);text-align:left}
 #endl:empty{display:none}
 #endl li{display:flex;gap:8px;padding:5px 2px;border-bottom:1px solid #ffffff12}#endl li:last-child{border:0}
 #endl li b{width:2.2em;color:var(--mute)}#endl li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#endl li i{font-style:normal;color:var(--amber);font-weight:800;white-space:nowrap}
@@ -614,7 +614,7 @@ let RM = null, mpCode = '', lastGo = null, mpTimer = 0, myPeer = null;
 
 function genTrack(m, L, nGates, r, f) {
   f = f || 1;
-  const t = { L, mud: m.types.includes('mud') || m.types.includes('sand'), spins: [], pushes: [], pits: [], zones: [], gates: [], hz: [], hams: [], bumps: [], lasers: [], hurdles: [], sweeps: [], ramps: [], slide: !!m.slide };
+  const t = { L, mud: m.types.includes('mud') || m.types.includes('sand'), spins: [], pushes: [], pits: [], zones: [], gates: [], hz: [], hams: [], bumps: [], lasers: [], hurdles: [], sweeps: [], ramps: [], slide: !!m.slide, dif: f < 0.9 ? 0 : f > 1.1 ? 2 : 1 };
   const gys = []; for (let g = 1; g <= nGates; g++) gys.push(L * (1 - g / (nGates + 1)) + 40);
   const types = shuffle(Object.keys(MTYPES), r);
   gys.forEach((y, i) => t.gates.push({ y, done: false, type: types[i % types.length], cool: 0 }));
@@ -659,6 +659,15 @@ const laserSt = o => { const u = ((G.clock + o.ph) % o.per) / o.per; return u < 
 function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; let u = ((px - ax) * dx + (py - ay) * dy) / l2; u = clamp(u, 0, 1); return Math.hypot(px - (ax + u * dx), py - (ay + u * dy)); }
 
 /* ---------- Bots deterministas ---------- */
+// Tiempo que un bot tarda en una misión: nunca menos que lo mínimo que tarda una persona jugando perfecto
+// (las misiones con tiempo fijo, como equilibrio y esquivar, duran lo mismo para todos) más la reacción y el cierre.
+const MG_MIN = { cables: [3, 3.5, 4], equilibrio: [4.5, 6, 7.5], esquiva: [4.5, 6, 7.5], tap: [1.8, 2.1, 2.4], memoria: [3.8, 4.8, 5.8], codigo: [5, 4.4, 4], apuntar: [4.2, 5.2, 7] };
+function botMission(type, d, skill, r) {
+  const base = (MG_MIN[type] || [4, 5, 6])[d] + 0.7 + 0.4, timed = type === 'equilibrio' || type === 'esquiva';
+  let w = base + Math.max(0, 1.6 - skill * 0.45 + (r() - 0.5) * 1.6) * (timed ? 0.5 : 1);
+  const fail = clamp(0.22 - skill * 0.07 + d * 0.06, 0.03, 0.5); if (r() < fail) w += (timed ? base * 0.6 : 2.5) + r() * 1.5;
+  return w;
+}
 function simBot(skill, seed, tr, slot) {
   // Simulación determinista: misma semilla y pista => mismo recorrido en todos los dispositivos.
   // Los bots esquivan hoyos y hongos, esperan su momento en obstáculos móviles y, si fallan, chocan de verdad.
@@ -711,7 +720,7 @@ function simBot(skill, seed, tr, slot) {
       if (Math.abs(nx - x) + Math.abs(ny - y) < 0.3 && !held) { stuckT += dt; if (stuckT > 1) { ghost = 0.6; stuckT = 0; } } else stuckT = 0;
       x = nx; y = ny;
       const g = tr.gates[gi];
-      if (g && y <= g.y + 16) { y = g.y + 16; st = 1; wait = clamp(8 - skill * 1.6 + rn(-2.5, 2.5), 3.5, 15); f = 2; }
+      if (g && y <= g.y + 16) { y = g.y + 16; st = 1; wait = botMission(g.type, tr.dif || 0, skill, r); f = 2; }
       else if (!held && f !== 1) {
         while (hi < hz.length && y <= hz[hi].y) { const h = hz[hi++]; if (r() < h.p * (1.45 - sf)) {
           if (h.pit) { const p = h.pit; frx = clamp(p.x + p.w / 2 + (p.w > TW / 2 ? 0 : (r() < 0.5 ? -1 : 1) * (p.w / 2 + 30)), 30, TW - 30); if (frx > p.x - 2 && frx < p.x + p.w + 2) frx = 180; fry = p.y + p.h + 30; x = clamp(x, p.x + 10, p.x + p.w - 10); y = p.y + p.h / 2; fall = 1.2; f = 8; break; }
@@ -802,8 +811,9 @@ function renderPts() {
   if (!mine || !R.survivors) { t.textContent = mine && mine.out ? 'No llegaste a tiempo' : 'Llegaste a la meta'; t.className = 'wait'; p.textContent = (mine && mine.rank ? 'Vas en el puesto ' + mine.rank + '. ' : '') + 'Esperando a los demás para sumar los puntos…'; b.style.display = 'none'; return; }
   const st = standings(), pos = st.indexOf('me') + 1, g = T.gain.me || 0;
   { const k = last ? (pos === 1 ? 'champ' : 'out') : (g > 0 ? 'qualify' : 'out'); if (R.sndRes !== k) { R.sndRes = k; AU.music(null); AU.sfx(k); } }
-  const show = st.slice(0, 5); if (pos > 5) show.push('me');
+  const show = st.slice();
   show.forEach(id => { const li = document.createElement('li'); if (id === 'me') li.className = 'me'; const bb = document.createElement('b'), sp = document.createElement('span'), ii = document.createElement('i'); bb.textContent = (st.indexOf(id) + 1) + '°'; sp.textContent = id === 'me' ? T.ents[id].name + ' (tú)' : T.ents[id].name; ii.textContent = T.pts[id] + ' pts' + (T.gain[id] ? ' (+' + T.gain[id] + ')' : ''); li.append(bb, sp, ii); ol.appendChild(li); });
+  { const mr = ol.querySelector('li.me'); if (mr) ol.scrollTop = Math.max(0, mr.offsetTop - ol.clientHeight / 2); }
   const lead = mine.out ? 'No llegaste a tiempo: 0 puntos en esta etapa.' : 'Llegaste en el puesto ' + mine.rank + ': +' + g + ' puntos.';
   if (last) { t.textContent = pos === 1 ? '¡Campeón!' : 'Fin del torneo'; t.className = pos === 1 ? 'win' : pos <= 3 ? 'wait' : 'lose'; p.textContent = lead + ' ' + (pos === 1 ? 'Juntaste más puntos que nadie: ' + T.pts.me + '.' : 'Terminaste ' + pos + '° con ' + T.pts.me + ' puntos. Ganó ' + T.ents[st[0]].name + ' con ' + T.pts[st[0]] + '.'); b.textContent = multi ? 'Volver a la sala' : 'Jugar de nuevo'; b.onclick = () => { $('endl').innerHTML = ''; endTournament(); }; $('endb2').style.display = ''; return; }
   t.textContent = 'Etapa ' + R.n + ' de ' + T.stages; t.className = g > 0 ? 'win' : 'lose'; p.textContent = lead + ' Vas ' + pos + '° en la tabla.';
